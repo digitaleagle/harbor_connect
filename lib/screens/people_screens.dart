@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../models/user_profile.dart';
 import '../models/services_setup.dart';
 import '../services/database_service.dart';
+import 'settings_screens.dart';
 
 final membersProvider = StreamProvider<List<Member>>((ref) {
   return ref.watch(databaseServiceProvider).getMembers();
@@ -67,47 +68,117 @@ class PeopleSearchPage extends ConsumerWidget {
   }
 }
 
-class NextUpListScreen extends ConsumerWidget {
+class NextUpListScreen extends ConsumerStatefulWidget {
   final bool isDialog;
   const NextUpListScreen({this.isDialog = false, super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NextUpListScreen> createState() => _NextUpListScreenState();
+}
+
+class _NextUpListScreenState extends ConsumerState<NextUpListScreen> {
+  String? _selectedPositionGuid;
+
+  @override
+  Widget build(BuildContext context) {
     final membersAsync = ref.watch(membersProvider);
     final scheduledServicesAsync = ref.watch(scheduledServicesProvider);
+    final positionsAsync = ref.watch(positionsProvider);
 
     NextUpList list = NextUpList();
     list.load(membersAsync, scheduledServicesAsync);
 
-    final content = list.isLoading ? const Center(child: CircularProgressIndicator()) : ListView.builder(
-      shrinkWrap: isDialog,
-      itemCount: list.list.length,
-      itemBuilder: (context, index) {
-        final item = list.list[index];
-        return ListTile(
-          title: Text('${item.member.firstName} ${item.member.lastName}'),
-          subtitle: Text(item.lastServedDate?.toString() ?? "Never Served"),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () {
-            if (isDialog) {
-              Navigator.pop(context, item.member);
-            } else {
-              context.push('/people/details', extra: item.member);
-            }
-          },
-        );
-      },
-    );
+    final filteredItems = list.list.where((item) {
+      if (_selectedPositionGuid == null || _selectedPositionGuid!.isEmpty) {
+        return true;
+      }
+      return item.member.positionGuids.contains(_selectedPositionGuid);
+    }).toList();
 
-    if (isDialog) {
-      return content;
+    Widget body;
+    if (list.isLoading) {
+      body = const Center(child: CircularProgressIndicator());
+    } else {
+      body = Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+            child: positionsAsync.when(
+              data: (positions) {
+                String? currentSelectedValue = _selectedPositionGuid;
+                if (currentSelectedValue != null &&
+                    !positions.any((p) => p.guid == currentSelectedValue)) {
+                  currentSelectedValue = null;
+                }
+                return InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: "Filter by Position",
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String?>(
+                      value: currentSelectedValue,
+                      isExpanded: true,
+                      items: [
+                        const DropdownMenuItem<String?>(
+                          value: null,
+                          child: Text("All Positions"),
+                        ),
+                        ...positions.map((pos) => DropdownMenuItem<String?>(
+                              value: pos.guid,
+                              child: Text(pos.positionName),
+                            )),
+                      ],
+                      onChanged: (value) {
+                        setState(() {
+                          _selectedPositionGuid = value;
+                        });
+                      },
+                    ),
+                  ),
+                );
+              },
+              loading: () => const SizedBox.shrink(),
+              error: (err, stack) => Text("Error loading positions: $err"),
+            ),
+          ),
+          Expanded(
+            child: filteredItems.isEmpty
+                ? const Center(child: Text("No members found."))
+                : ListView.builder(
+                    shrinkWrap: widget.isDialog,
+                    itemCount: filteredItems.length,
+                    itemBuilder: (context, index) {
+                      final item = filteredItems[index];
+                      return ListTile(
+                        title: Text('${item.member.firstName} ${item.member.lastName}'),
+                        subtitle: Text(item.lastServedDate?.toString() ?? "Never Served"),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () {
+                          if (widget.isDialog) {
+                            Navigator.pop(context, item.member);
+                          } else {
+                            context.push('/people/details', extra: item.member);
+                          }
+                        },
+                      );
+                    },
+                  ),
+          ),
+        ],
+      );
+    }
+
+    if (widget.isDialog) {
+      return body;
     }
 
     return Scaffold(
       appBar: AppBar(
         title: const Text("Next Up List"),
       ),
-      body: content,
+      body: body,
     );
   }
 }
@@ -244,6 +315,7 @@ class _MemberDetailsScreenState extends ConsumerState<MemberDetailsScreen> {
   late TextEditingController _familyGuidController;
   late TextEditingController _userUidController;
   List<String> _selectedRoleGuids = [];
+  List<String> _selectedPositionGuids = [];
   bool _isActive = true;
 
   @override
@@ -254,6 +326,7 @@ class _MemberDetailsScreenState extends ConsumerState<MemberDetailsScreen> {
     _familyGuidController = TextEditingController(text: widget.member?.familyGuid ?? '');
     _userUidController = TextEditingController(text: widget.member?.userUid ?? '');
     _selectedRoleGuids = List.from(widget.member?.roleGuids ?? []);
+    _selectedPositionGuids = List.from(widget.member?.positionGuids ?? []);
     _isActive = widget.member?.active ?? true;
   }
 
@@ -266,6 +339,7 @@ class _MemberDetailsScreenState extends ConsumerState<MemberDetailsScreen> {
       _familyGuidController.text = widget.member?.familyGuid ?? '';
       _userUidController.text = widget.member?.userUid ?? '';
       _selectedRoleGuids = List.from(widget.member?.roleGuids ?? []);
+      _selectedPositionGuids = List.from(widget.member?.positionGuids ?? []);
       _isActive = widget.member?.active ?? true;
     }
   }
@@ -288,6 +362,7 @@ class _MemberDetailsScreenState extends ConsumerState<MemberDetailsScreen> {
         familyGuid: _familyGuidController.text.trim().isEmpty ? null : _familyGuidController.text.trim(),
         userUid: _userUidController.text.trim().isEmpty ? null : _userUidController.text.trim(),
         roleGuids: _selectedRoleGuids,
+        positionGuids: _selectedPositionGuids,
         active: _isActive,
       );
 
@@ -389,6 +464,39 @@ class _MemberDetailsScreenState extends ConsumerState<MemberDetailsScreen> {
                     },
                     loading: () => const CircularProgressIndicator(),
                     error: (err, stack) => Text("Error loading roles: $err"),
+                  ),
+              const SizedBox(height: 24),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Positions',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+              ),
+              const SizedBox(height: 8),
+              ref.watch(positionsProvider).when(
+                    data: (positions) {
+                      if (positions.isEmpty) return const Text("No positions defined.");
+                      return Column(
+                        children: positions.map((position) {
+                          return CheckboxListTile(
+                            title: Text(position.positionName),
+                            value: _selectedPositionGuids.contains(position.guid),
+                            onChanged: (bool? value) {
+                              setState(() {
+                                if (value == true) {
+                                  _selectedPositionGuids.add(position.guid);
+                                } else {
+                                  _selectedPositionGuids.remove(position.guid);
+                                }
+                              });
+                            },
+                          );
+                        }).toList(),
+                      );
+                    },
+                    loading: () => const CircularProgressIndicator(),
+                    error: (err, stack) => Text("Error loading positions: $err"),
                   ),
               const SizedBox(height: 32),
               SizedBox(
