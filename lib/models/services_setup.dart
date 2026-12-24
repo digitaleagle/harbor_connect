@@ -51,11 +51,13 @@ class Position {
   final String guid;
   final String positionName;
   final String team;
+  final bool active;
 
   Position({
     required this.guid,
     required this.positionName,
     required this.team,
+    this.active = true,
   });
 
   /// Converts a JSON map into a Position instance
@@ -64,6 +66,8 @@ class Position {
       guid: json['guid'] as String,
       positionName: json['positionName'] as String,
       team: json['team'] as String,
+      // Positions saved before this field existed are treated as active
+      active: json['active'] as bool? ?? true,
     );
   }
 
@@ -73,6 +77,7 @@ class Position {
       'guid': guid,
       'positionName': positionName,
       'team': team,
+      'active': active,
     };
   }
 }

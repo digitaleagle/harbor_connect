@@ -50,6 +50,11 @@ class MonthScheduleScreen extends ConsumerWidget {
                   }
                 }
                 
+                // Hide inactive positions, unless someone is already assigned to one
+                usedPositionGuids.removeWhere((guid) =>
+                    positionMap[guid]?.active == false &&
+                    !filteredServices.any((service) => service.assignments.containsKey(guid)));
+
                 final sortedPositionGuids = usedPositionGuids.toList()..sort((a, b) {
                   final nameA = positionMap[a]?.positionName ?? '';
                   final nameB = positionMap[b]?.positionName ?? '';
