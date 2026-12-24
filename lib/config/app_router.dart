@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -35,21 +36,25 @@ class AuthNotifier extends Notifier<HarborUser?> {
     // This is for the sign in button for the web. Things are a little different for the web
     //    The AI said to put this on the login screen, but I think it might make better sense here
     // Listen for login changes (triggered automatically when the web button is clicked)
-    GoogleSignIn.instance.authenticationEvents.listen((GoogleSignInAuthenticationEvent event) {
-      print("Event received: $event");
-      if (event is GoogleSignInAuthenticationEventSignIn) {
-        // Handle successful sign-in
-        var signInEvent = event as GoogleSignInAuthenticationEventSignIn;
-        final GoogleSignInAccount user = signInEvent.user;
-        finishGoogleSignin(user);
-        print("User logged in: ${user?.email}");
-      } else if (event is AuthenticationEventSignOut) {
-        // Handle sign-out
-        print("User logged out");
-      }
-    }).onError((error) {
-      // Handle authentication errors
-    });
+    // Web only: on mobile, authenticate() also emits these events, and signInWithGoogle()
+    //    already finishes the login there, so listening would complete it twice.
+    if (kIsWeb) {
+      GoogleSignIn.instance.authenticationEvents.listen((GoogleSignInAuthenticationEvent event) {
+        print("Event received: $event");
+        if (event is GoogleSignInAuthenticationEventSignIn) {
+          // Handle successful sign-in
+          var signInEvent = event as GoogleSignInAuthenticationEventSignIn;
+          final GoogleSignInAccount user = signInEvent.user;
+          finishGoogleSignin(user);
+          print("User logged in: ${user?.email}");
+        } else if (event is AuthenticationEventSignOut) {
+          // Handle sign-out
+          print("User logged out");
+        }
+      }).onError((error) {
+        // Handle authentication errors
+      });
+    }
 
     // Synchronously return the current user state wrapped in HarborUser
     final user = FirebaseAuth.instance.currentUser;
@@ -117,47 +122,55 @@ class AuthNotifier extends Notifier<HarborUser?> {
     final GoogleSignInAuthentication googleAuth = googleUser.authentication;
     final String? idToken = googleAuth.idToken;
 
-    // 3. GET THE ACCESS TOKEN (Lives inside the separate authorization client)
-    const List<String> scopes = <String>['email', 'profile'];
-    final authClient = googleUser.authorizationClient;
-
-    GoogleSignInClientAuthorization? authorization =
-    await authClient.authorizationForScopes(scopes);
-
-    authorization ??= await authClient.authorizeScopes(scopes);
-    final String? accessToken = authorization.accessToken;
-
-    // 4. Validate before passing payload to Firebase
-    if (accessToken == null || idToken == null) {
-      throw Exception('Failed to retrieve full authentication tokens from Google.');
+    // 3. Validate before passing payload to Firebase
+    if (idToken == null) {
+      throw Exception('Failed to retrieve an ID token from Google.');
     }
 
-    /* 5. Complete Handshake with Firebase Auth */
+    // 4. Complete Handshake with Firebase Auth. The ID token is all Firebase needs; requesting
+    //    an access token as well would show the user a second Google prompt.
     final AuthCredential credential = GoogleAuthProvider.credential(
-      accessToken: accessToken,
       idToken: idToken,
     );
     var userCredential = await FirebaseAuth.instance.signInWithCredential(credential);
 
     state = HarborUser(firebaseUser: FirebaseAuth.instance.currentUser); // Globally updates GoRouter configuration parameters
 
+    // Keep a display name the user already saved (see ProfileScreen). Only use the Google name
+    //    when there isn't one yet, or it's still the 'New User' placeholder.
+    final databaseService = ref.read(databaseServiceProvider);
+    final existingProfile = await databaseService.getUserProfile(userCredential.user!.uid);
+    final savedName = existingProfile?.displayName ?? '';
+    final hasSavedName = savedName.isNotEmpty && savedName != 'New User';
+
     // Create a user profile using the authenticated session metadata
     final userProfile = UserProfile(
       // uid: googleUser.id, // Or firebaseUser.uid if using FirebaseAuth
       uid: userCredential.user!.uid,
       email: googleUser.email,
-      displayName: googleUser.displayName ?? 'New User',
+      displayName: hasSavedName ? savedName : (googleUser.displayName ?? 'New User'),
       photoUrl: googleUser.photoUrl ?? '',
-      createdAt: DateTime.now(),
+      // This runs on every login, so use the account's fixed creation date rather than now
+      createdAt: userCredential.user!.metadata.creationTime ?? DateTime.now(),
     );
-    // Read the service from the Riverpod container container and write the data
-    await ref.read(databaseServiceProvider).saveUserProfile(userProfile);
+    await databaseService.saveUserProfile(userProfile);
 
 
     return userCredential;
   }
 
-  void logout() => state = null;
+  Future<void> logout() async {
+    // End the Firebase session, otherwise the user is restored on the next launch
+    await FirebaseAuth.instance.signOut();
+    state = null;
+
+    // Also clear the Google session so the next login can choose a different account
+    try {
+      await GoogleSignIn.instance.signOut();
+    } catch (e) {
+      print("Google sign-out failed: $e");
+    }
+  }
 }
 
 final authProvider = NotifierProvider<AuthNotifier, HarborUser?>(AuthNotifier.new);
