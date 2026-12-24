@@ -46,6 +46,7 @@ class Member {
   final String? familyGuid;
   final String? userUid;
   final List<String> roleGuids;
+  final List<String> positionGuids;
   final bool active;
 
   Member({
@@ -55,6 +56,7 @@ class Member {
     this.familyGuid,
     this.userUid,
     this.roleGuids = const [],
+    this.positionGuids = const [],
     this.active = true,
   });
 
@@ -66,6 +68,10 @@ class Member {
       familyGuid: json['familyGuid'] as String?,
       userUid: json['userUid'] as String?,
       roleGuids: (json['roleGuids'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          [],
+      positionGuids: (json['positionGuids'] as List<dynamic>?)
               ?.map((e) => e as String)
               .toList() ??
           [],
@@ -81,6 +87,7 @@ class Member {
       'familyGuid': familyGuid,
       'userUid': userUid,
       'roleGuids': roleGuids,
+      'positionGuids': positionGuids,
       'active': active,
     };
   }
