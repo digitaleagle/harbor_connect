@@ -379,6 +379,8 @@ class _ScheduleServiceScreenState extends ConsumerState<ScheduleServiceScreen> {
                   data: (positions) {
                     final filteredPositions = positions
                         .where((p) => _selectedServiceType!.positionGuids.contains(p.guid))
+                        // Keep an inactive position when someone is already assigned to it
+                        .where((p) => p.active || _assignedMembers.containsKey(p.guid))
                         .toList();
 
                     return Column(
@@ -410,7 +412,7 @@ class _ScheduleServiceScreenState extends ConsumerState<ScheduleServiceScreen> {
                         ),
                         const SizedBox(height: 10),
                         filteredPositions.isEmpty
-                            ? const Text("No positions defined for this service type.")
+                            ? const Text("No active positions for this service type.")
                             : ListView.builder(
                                 shrinkWrap: true,
                                 physics: const NeverScrollableScrollPhysics(),

@@ -104,7 +104,8 @@ class _NextUpListScreenState extends ConsumerState<NextUpListScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
             child: positionsAsync.when(
-              data: (positions) {
+              data: (allPositions) {
+                final positions = allPositions.where((p) => p.active).toList();
                 String? currentSelectedValue = _selectedPositionGuid;
                 if (currentSelectedValue != null &&
                     !positions.any((p) => p.guid == currentSelectedValue)) {
@@ -475,7 +476,9 @@ class _MemberDetailsScreenState extends ConsumerState<MemberDetailsScreen> {
               ),
               const SizedBox(height: 8),
               ref.watch(positionsProvider).when(
-                    data: (positions) {
+                    data: (allPositions) {
+                      // Inactive positions are hidden, but stay in _selectedPositionGuids if already selected
+                      final positions = allPositions.where((p) => p.active).toList();
                       if (positions.isEmpty) return const Text("No positions defined.");
                       return Column(
                         children: positions.map((position) {

@@ -174,7 +174,8 @@ class _ServiceTypeDetailsScreenState extends ConsumerState<ServiceTypeDetailsScr
               const Text("Applicable Positions:", style: TextStyle(fontWeight: FontWeight.bold)),
               positionsAsync.when(
                 data: (positions) => Column(
-                  children: positions.map((pos) {
+                  // Inactive positions are hidden, but stay in _selectedPositionGuids if already selected
+                  children: positions.where((pos) => pos.active).map((pos) {
                     return CheckboxListTile(
                       title: Text(pos.positionName),
                       subtitle: Text(pos.team),
@@ -231,6 +232,8 @@ class PositionSetupScreen extends ConsumerStatefulWidget {
 }
 
 class _PositionSetupScreenState extends ConsumerState<PositionSetupScreen> {
+  bool _showInactive = false;
+
   @override
   Widget build(BuildContext context) {
     final positionsAsync = ref.watch(positionsProvider);
@@ -240,22 +243,50 @@ class _PositionSetupScreenState extends ConsumerState<PositionSetupScreen> {
         title: const Text("Positions Setup"),
       ),
       body: positionsAsync.when(
-        data: (positions) => positions.isEmpty
-            ? const Center(child: Text("No positions found. Tap + to add one."))
-            : ListView.builder(
-                itemCount: positions.length,
-                itemBuilder: (context, index) {
-                  final position = positions[index];
-                  return ListTile(
-                    title: Text(position.positionName),
-                    subtitle: Text("Team: ${position.team}"),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () {
-                      context.push('/settings/positions/add', extra: position);
-                    },
-                  );
-                },
+        data: (positions) {
+          final visiblePositions = _showInactive
+              ? positions
+              : positions.where((position) => position.active).toList();
+
+          return Column(
+            children: [
+              SwitchListTile(
+                title: const Text("Show Inactive Positions"),
+                value: _showInactive,
+                onChanged: (val) => setState(() => _showInactive = val),
               ),
+              const Divider(height: 1),
+              Expanded(
+                child: visiblePositions.isEmpty
+                    ? Center(
+                        child: Text(positions.isEmpty
+                            ? "No positions found. Tap + to add one."
+                            : "No active positions."),
+                      )
+                    : ListView.builder(
+                        itemCount: visiblePositions.length,
+                        itemBuilder: (context, index) {
+                          final position = visiblePositions[index];
+                          return ListTile(
+                            title: Text(
+                              position.positionName,
+                              style: TextStyle(
+                                color: position.active ? null : Colors.grey,
+                                decoration: position.active ? null : TextDecoration.lineThrough,
+                              ),
+                            ),
+                            subtitle: Text("Team: ${position.team}"),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () {
+                              context.push('/settings/positions/add', extra: position);
+                            },
+                          );
+                        },
+                      ),
+              ),
+            ],
+          );
+        },
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, stack) => Center(child: Text("Error: $err")),
       ),
@@ -281,12 +312,14 @@ class _AddPositionScreenState extends ConsumerState<AddPositionScreen> {
   final _formKey = GlobalKey<FormState>();
   late TextEditingController _nameController;
   late TextEditingController _teamController;
+  late bool _isActive;
 
   @override
   void initState() {
     super.initState();
     _nameController = TextEditingController(text: widget.position?.positionName ?? '');
     _teamController = TextEditingController(text: widget.position?.team ?? '');
+    _isActive = widget.position?.active ?? true;
   }
 
   @override
@@ -316,6 +349,11 @@ class _AddPositionScreenState extends ConsumerState<AddPositionScreen> {
                 decoration: const InputDecoration(labelText: "Team"),
                 validator: (value) => value == null || value.isEmpty ? "Required" : null,
               ),
+              SwitchListTile(
+                title: const Text("Active"),
+                value: _isActive,
+                onChanged: (val) => setState(() => _isActive = val),
+              ),
               const SizedBox(height: 20),
               ElevatedButton(
                 onPressed: () async {
@@ -324,6 +362,7 @@ class _AddPositionScreenState extends ConsumerState<AddPositionScreen> {
                       guid: widget.position?.guid ?? const Uuid().v4(),
                       positionName: _nameController.text,
                       team: _teamController.text,
+                      active: _isActive,
                     );
                     await ref.read(databaseServiceProvider).savePosition(newPosition);
                     if (context.mounted) context.pop();
