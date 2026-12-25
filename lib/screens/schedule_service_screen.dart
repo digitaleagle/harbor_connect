@@ -112,32 +112,13 @@ class _ScheduleServiceScreenState extends ConsumerState<ScheduleServiceScreen> {
       (posGuid, member) => MapEntry(posGuid, member.guid),
     );
 
-    // parse the hour and minute out of the time string
-    //   this is all done to allow sorting the services by time when loading
-    RegExp regEx = RegExp(r'\d+(?=:)');
-    Iterable<RegExpMatch> matches = regEx.allMatches(_selectedServiceType!.serviceTime);
-    int hour = 0;
-    if(matches.isNotEmpty) {
-      hour = matches.first.group(0) != null ? int.parse(matches.first.group(0)!) : 0;
-    }
-    regEx = RegExp(r':\s*(\d+)');
-    matches = regEx.allMatches(_selectedServiceType!.serviceTime);
-    int minute = 0;
-    if(matches.isNotEmpty) {
-      minute = matches.first.group(1) != null ? int.parse(matches.first.group(1)!) : 0;
-    }
-    regEx = RegExp(r'[ap]$');
-    matches = regEx.allMatches(_selectedServiceType!.serviceTime);
-    if(matches.isNotEmpty) {
-      if(matches.first.group(0) != null && matches.first.group(0)! == "p") {
-        hour += 12;
-      }
-    }
+    // The time is saved with the date to allow sorting the services by time when loading
+    final startTime = _selectedServiceType!.startTime;
 
     final serviceInstance = ServiceInstance(
       guid: widget.serviceInstance?.guid ?? const Uuid().v4(),
       serviceTypeGuid: _selectedServiceType!.guid,
-      date: DateTime(_selectedYear!, _selectedMonth!, _selectedDay!, hour, minute),
+      date: DateTime(_selectedYear!, _selectedMonth!, _selectedDay!, startTime.hour, startTime.minute),
       assignments: assignments,
       extraPositionGuids: _extraPositionGuids.toList(),
     );
