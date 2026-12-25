@@ -5,12 +5,14 @@ class ServiceInstance {
   final String serviceTypeGuid;
   final DateTime date;
   final Map<String, String> assignments; // Map<PositionGuid, MemberGuid>
+  final List<String> extraPositionGuids; // Added to this service only, beyond its service type's positions
 
   ServiceInstance({
     required this.guid,
     required this.serviceTypeGuid,
     required this.date,
     required this.assignments,
+    this.extraPositionGuids = const [],
   });
 
   factory ServiceInstance.fromJson(Map<String, dynamic> json) {
@@ -22,6 +24,10 @@ class ServiceInstance {
             (key, value) => MapEntry(key, value as String),
           ) ??
           {},
+      extraPositionGuids: (json['extraPositionGuids'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          [],
     );
   }
 
@@ -31,6 +37,7 @@ class ServiceInstance {
       'serviceTypeGuid': serviceTypeGuid,
       'date': date.toIso8601String(),
       'assignments': assignments,
+      'extraPositionGuids': extraPositionGuids,
     };
   }
 }

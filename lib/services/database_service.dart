@@ -182,10 +182,13 @@ class DatabaseService {
   // Save a service instance to 'services'
   Future<void> saveServiceInstance(ServiceInstance instance) async {
     try {
+      final data = instance.toJson();
       await _db
           .collection('services')
           .doc(instance.guid)
-          .set(instance.toJson(), SetOptions(merge: true));
+          // Replace each field whole. merge: true would also merge inside the assignments map,
+          //    so assignments that were removed would never be deleted.
+          .set(data, SetOptions(mergeFields: data.keys.toList()));
     } catch (e) {
       throw Exception('Database Write Failure: $e');
     }
