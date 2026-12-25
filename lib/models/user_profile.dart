@@ -45,8 +45,10 @@ class Member {
   final String lastName;
   final String? familyGuid;
   final String? userUid;
+  final String? cellPhone;
   final List<String> roleGuids;
   final List<String> positionGuids;
+  final List<String> serviceTypeGuids;
   final bool active;
 
   Member({
@@ -55,8 +57,10 @@ class Member {
     required this.lastName,
     this.familyGuid,
     this.userUid,
+    this.cellPhone,
     this.roleGuids = const [],
     this.positionGuids = const [],
+    this.serviceTypeGuids = const [],
     this.active = true,
   });
 
@@ -67,11 +71,16 @@ class Member {
       lastName: json['lastName'] as String? ?? '',
       familyGuid: json['familyGuid'] as String?,
       userUid: json['userUid'] as String?,
+      cellPhone: json['cellPhone'] as String?,
       roleGuids: (json['roleGuids'] as List<dynamic>?)
               ?.map((e) => e as String)
               .toList() ??
           [],
       positionGuids: (json['positionGuids'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          [],
+      serviceTypeGuids: (json['serviceTypeGuids'] as List<dynamic>?)
               ?.map((e) => e as String)
               .toList() ??
           [],
@@ -86,8 +95,10 @@ class Member {
       'lastName': lastName,
       'familyGuid': familyGuid,
       'userUid': userUid,
+      'cellPhone': cellPhone,
       'roleGuids': roleGuids,
       'positionGuids': positionGuids,
+      'serviceTypeGuids': serviceTypeGuids,
       'active': active,
     };
   }

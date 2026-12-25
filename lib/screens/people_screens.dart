@@ -70,7 +70,15 @@ class PeopleSearchPage extends ConsumerWidget {
 
 class NextUpListScreen extends ConsumerStatefulWidget {
   final bool isDialog;
-  const NextUpListScreen({this.isDialog = false, super.key});
+  // Starting values for the filters. Null shows everyone.
+  final String? initialPositionGuid;
+  final String? initialServiceTypeGuid;
+  const NextUpListScreen({
+    this.isDialog = false,
+    this.initialPositionGuid,
+    this.initialServiceTypeGuid,
+    super.key,
+  });
 
   @override
   ConsumerState<NextUpListScreen> createState() => _NextUpListScreenState();
@@ -78,21 +86,64 @@ class NextUpListScreen extends ConsumerStatefulWidget {
 
 class _NextUpListScreenState extends ConsumerState<NextUpListScreen> {
   String? _selectedPositionGuid;
+  String? _selectedServiceTypeGuid;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedPositionGuid = widget.initialPositionGuid;
+    _selectedServiceTypeGuid = widget.initialServiceTypeGuid;
+  }
+
+  Widget _buildFilter({
+    required String label,
+    required String allLabel,
+    required String? value,
+    required Map<String, String> options, // Map<Guid, Name>
+    required ValueChanged<String?> onChanged,
+  }) {
+    return InputDecorator(
+      decoration: InputDecoration(
+        labelText: label,
+        border: const OutlineInputBorder(),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String?>(
+          value: options.containsKey(value) ? value : null,
+          isExpanded: true,
+          items: [
+            DropdownMenuItem<String?>(
+              value: null,
+              child: Text(allLabel, overflow: TextOverflow.ellipsis),
+            ),
+            ...options.entries.map((option) => DropdownMenuItem<String?>(
+                  value: option.key,
+                  child: Text(option.value, overflow: TextOverflow.ellipsis),
+                )),
+          ],
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final membersAsync = ref.watch(membersProvider);
     final scheduledServicesAsync = ref.watch(scheduledServicesProvider);
     final positionsAsync = ref.watch(positionsProvider);
+    final serviceTypesAsync = ref.watch(serviceTypesProvider);
 
     NextUpList list = NextUpList();
     list.load(membersAsync, scheduledServicesAsync);
 
     final filteredItems = list.list.where((item) {
-      if (_selectedPositionGuid == null || _selectedPositionGuid!.isEmpty) {
-        return true;
-      }
-      return item.member.positionGuids.contains(_selectedPositionGuid);
+      final matchesPosition = _selectedPositionGuid == null ||
+          item.member.positionGuids.contains(_selectedPositionGuid);
+      final matchesServiceType = _selectedServiceTypeGuid == null ||
+          item.member.serviceTypeGuids.contains(_selectedServiceTypeGuid);
+      return matchesPosition && matchesServiceType;
     }).toList();
 
     Widget body;
@@ -102,51 +153,53 @@ class _NextUpListScreenState extends ConsumerState<NextUpListScreen> {
       body = Column(
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-            child: positionsAsync.when(
-              data: (allPositions) {
-                final positions = allPositions.where((p) => p.active).toList();
-                String? currentSelectedValue = _selectedPositionGuid;
-                if (currentSelectedValue != null &&
-                    !positions.any((p) => p.guid == currentSelectedValue)) {
-                  currentSelectedValue = null;
-                }
-                return InputDecorator(
-                  decoration: const InputDecoration(
-                    labelText: "Filter by Position",
-                    border: OutlineInputBorder(),
-                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String?>(
-                      value: currentSelectedValue,
-                      isExpanded: true,
-                      items: [
-                        const DropdownMenuItem<String?>(
-                          value: null,
-                          child: Text("All Positions"),
-                        ),
-                        ...positions.map((pos) => DropdownMenuItem<String?>(
-                              value: pos.guid,
-                              child: Text(pos.positionName),
-                            )),
-                      ],
-                      onChanged: (value) {
-                        setState(() {
-                          _selectedPositionGuid = value;
-                        });
+            padding: EdgeInsets.symmetric(horizontal: widget.isDialog ? 0 : 16.0, vertical: 8.0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: positionsAsync.when(
+                    data: (positions) => _buildFilter(
+                      label: "Position",
+                      allLabel: "All Positions",
+                      value: _selectedPositionGuid,
+                      options: {
+                        for (var p in positions)
+                          // Keep an inactive position in the list while it's the one selected
+                          if (p.active || p.guid == _selectedPositionGuid) p.guid: p.positionName,
                       },
+                      onChanged: (value) => setState(() => _selectedPositionGuid = value),
                     ),
+                    loading: () => const SizedBox.shrink(),
+                    error: (err, stack) => Text("Error loading positions: $err"),
                   ),
-                );
-              },
-              loading: () => const SizedBox.shrink(),
-              error: (err, stack) => Text("Error loading positions: $err"),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: serviceTypesAsync.when(
+                    data: (serviceTypes) => _buildFilter(
+                      label: "Service Type",
+                      allLabel: "All Service Types",
+                      value: _selectedServiceTypeGuid,
+                      options: {for (var t in serviceTypes) t.guid: t.serviceName},
+                      onChanged: (value) => setState(() => _selectedServiceTypeGuid = value),
+                    ),
+                    loading: () => const SizedBox.shrink(),
+                    error: (err, stack) => Text("Error loading service types: $err"),
+                  ),
+                ),
+              ],
             ),
           ),
           Expanded(
             child: filteredItems.isEmpty
-                ? const Center(child: Text("No members found."))
+                ? Center(
+                    child: Text(
+                      _selectedPositionGuid == null && _selectedServiceTypeGuid == null
+                          ? "No members found."
+                          : "No members match these filters. Choose \"All\" to see more people.",
+                      textAlign: TextAlign.center,
+                    ),
+                  )
                 : ListView.builder(
                     shrinkWrap: widget.isDialog,
                     itemCount: filteredItems.length,
@@ -315,8 +368,10 @@ class _MemberDetailsScreenState extends ConsumerState<MemberDetailsScreen> {
   late TextEditingController _lastNameController;
   late TextEditingController _familyGuidController;
   late TextEditingController _userUidController;
+  late TextEditingController _cellPhoneController;
   List<String> _selectedRoleGuids = [];
   List<String> _selectedPositionGuids = [];
+  List<String> _selectedServiceTypeGuids = [];
   bool _isActive = true;
 
   @override
@@ -326,8 +381,10 @@ class _MemberDetailsScreenState extends ConsumerState<MemberDetailsScreen> {
     _lastNameController = TextEditingController(text: widget.member?.lastName ?? '');
     _familyGuidController = TextEditingController(text: widget.member?.familyGuid ?? '');
     _userUidController = TextEditingController(text: widget.member?.userUid ?? '');
+    _cellPhoneController = TextEditingController(text: widget.member?.cellPhone ?? '');
     _selectedRoleGuids = List.from(widget.member?.roleGuids ?? []);
     _selectedPositionGuids = List.from(widget.member?.positionGuids ?? []);
+    _selectedServiceTypeGuids = List.from(widget.member?.serviceTypeGuids ?? []);
     _isActive = widget.member?.active ?? true;
   }
 
@@ -339,8 +396,10 @@ class _MemberDetailsScreenState extends ConsumerState<MemberDetailsScreen> {
       _lastNameController.text = widget.member?.lastName ?? '';
       _familyGuidController.text = widget.member?.familyGuid ?? '';
       _userUidController.text = widget.member?.userUid ?? '';
+      _cellPhoneController.text = widget.member?.cellPhone ?? '';
       _selectedRoleGuids = List.from(widget.member?.roleGuids ?? []);
       _selectedPositionGuids = List.from(widget.member?.positionGuids ?? []);
+      _selectedServiceTypeGuids = List.from(widget.member?.serviceTypeGuids ?? []);
       _isActive = widget.member?.active ?? true;
     }
   }
@@ -351,6 +410,7 @@ class _MemberDetailsScreenState extends ConsumerState<MemberDetailsScreen> {
     _lastNameController.dispose();
     _familyGuidController.dispose();
     _userUidController.dispose();
+    _cellPhoneController.dispose();
     super.dispose();
   }
 
@@ -362,8 +422,10 @@ class _MemberDetailsScreenState extends ConsumerState<MemberDetailsScreen> {
         lastName: _lastNameController.text.trim(),
         familyGuid: _familyGuidController.text.trim().isEmpty ? null : _familyGuidController.text.trim(),
         userUid: _userUidController.text.trim().isEmpty ? null : _userUidController.text.trim(),
+        cellPhone: _cellPhoneController.text.trim().isEmpty ? null : _cellPhoneController.text.trim(),
         roleGuids: _selectedRoleGuids,
         positionGuids: _selectedPositionGuids,
+        serviceTypeGuids: _selectedServiceTypeGuids,
         active: _isActive,
       );
 
@@ -378,6 +440,14 @@ class _MemberDetailsScreenState extends ConsumerState<MemberDetailsScreen> {
             _lastNameController.clear();
             _familyGuidController.clear();
             _userUidController.clear();
+            _cellPhoneController.clear();
+            // Start the next member fresh, so roles and other choices don't carry over
+            setState(() {
+              _selectedRoleGuids = [];
+              _selectedPositionGuids = [];
+              _selectedServiceTypeGuids = [];
+              _isActive = true;
+            });
           }
         }
       } catch (e) {
@@ -422,6 +492,12 @@ class _MemberDetailsScreenState extends ConsumerState<MemberDetailsScreen> {
               TextFormField(
                 controller: _userUidController,
                 decoration: const InputDecoration(labelText: 'User UID (Optional)'),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _cellPhoneController,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'Cell Phone (Optional)'),
               ),
               const SizedBox(height: 16),
               SwitchListTile(
@@ -500,6 +576,40 @@ class _MemberDetailsScreenState extends ConsumerState<MemberDetailsScreen> {
                     },
                     loading: () => const CircularProgressIndicator(),
                     error: (err, stack) => Text("Error loading positions: $err"),
+                  ),
+              const SizedBox(height: 24),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Service Types',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+              ),
+              const SizedBox(height: 8),
+              ref.watch(serviceTypesProvider).when(
+                    data: (serviceTypes) {
+                      if (serviceTypes.isEmpty) return const Text("No service types defined.");
+                      return Column(
+                        children: serviceTypes.map((serviceType) {
+                          return CheckboxListTile(
+                            title: Text(serviceType.serviceName),
+                            subtitle: Text("${serviceType.dayOfTheWeek} at ${serviceType.serviceTime}"),
+                            value: _selectedServiceTypeGuids.contains(serviceType.guid),
+                            onChanged: (bool? value) {
+                              setState(() {
+                                if (value == true) {
+                                  _selectedServiceTypeGuids.add(serviceType.guid);
+                                } else {
+                                  _selectedServiceTypeGuids.remove(serviceType.guid);
+                                }
+                              });
+                            },
+                          );
+                        }).toList(),
+                      );
+                    },
+                    loading: () => const CircularProgressIndicator(),
+                    error: (err, stack) => Text("Error loading service types: $err"),
                   ),
               const SizedBox(height: 32),
               SizedBox(

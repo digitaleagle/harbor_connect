@@ -178,7 +178,11 @@ class _ScheduleServiceScreenState extends ConsumerState<ScheduleServiceScreen> {
           title: Text("Assign to ${position.positionName}"),
           content: SizedBox(
             width: double.maxFinite,
-            child: const NextUpListScreen(isDialog: true),
+            child: NextUpListScreen(
+              isDialog: true,
+              initialPositionGuid: position.guid,
+              initialServiceTypeGuid: _selectedServiceType?.guid,
+            ),
           ),
           actions: [
             TextButton(
