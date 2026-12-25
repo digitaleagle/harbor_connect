@@ -21,6 +21,30 @@ class ServiceType {
     }
   }
 
+  /// Reads [serviceTime], which is typed in by hand, as a 24-hour time.
+  /// Accepts styles like "7:00p", "7:00 PM", "7 p.m." and "19:00".
+  /// Returns midnight if no time is found.
+  ({int hour, int minute}) get startTime {
+    final timePattern = RegExp(
+      r'(\d{1,2})(?::\s*(\d{1,2}))?\s*(?:([ap])(?:\.?m\.?)?(?![a-z]))?',
+      caseSensitive: false,
+    );
+    for (final match in timePattern.allMatches(serviceTime)) {
+      final minuteText = match.group(2);
+      final amPm = match.group(3)?.toLowerCase();
+      if (minuteText == null && amPm == null) continue; // Just a number, not a time
+
+      int hour = int.parse(match.group(1)!);
+      final minute = int.parse(minuteText ?? '0');
+      if (hour > 23 || minute > 59) continue;
+
+      if (amPm == 'p' && hour < 12) hour += 12;
+      if (amPm == 'a' && hour == 12) hour = 0;
+      return (hour: hour, minute: minute);
+    }
+    return (hour: 0, minute: 0);
+  }
+
   /// Converts a JSON map into a ServiceType instance
   factory ServiceType.fromJson(Map<String, dynamic> json) {
     return ServiceType(

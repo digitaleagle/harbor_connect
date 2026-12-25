@@ -23,6 +23,7 @@ class _ScheduleServiceScreenState extends ConsumerState<ScheduleServiceScreen> {
   int? _selectedMonth;
   int? _selectedDay;
   final Map<String, Member> _assignedMembers = {};
+  final Set<String> _extraPositionGuids = {}; // Added to this service only
   final ScrollController _scrollController = ScrollController();
 
   @override
@@ -32,6 +33,7 @@ class _ScheduleServiceScreenState extends ConsumerState<ScheduleServiceScreen> {
       _selectedYear = widget.serviceInstance!.date.year;
       _selectedMonth = widget.serviceInstance!.date.month;
       _selectedDay = widget.serviceInstance!.date.day;
+      _extraPositionGuids.addAll(widget.serviceInstance!.extraPositionGuids);
       // Note: We need to load _selectedServiceType and _assignedMembers,
       // but those require data from providers which might not be ready yet.
       // We'll handle that in didChangeDependencies or by watching providers in build.
@@ -110,33 +112,15 @@ class _ScheduleServiceScreenState extends ConsumerState<ScheduleServiceScreen> {
       (posGuid, member) => MapEntry(posGuid, member.guid),
     );
 
-    // parse the hour and minute out of the time string
-    //   this is all done to allow sorting the services by time when loading
-    RegExp regEx = RegExp(r'\d+(?=:)');
-    Iterable<RegExpMatch> matches = regEx.allMatches(_selectedServiceType!.serviceTime);
-    int hour = 0;
-    if(matches.isNotEmpty) {
-      hour = matches.first.group(0) != null ? int.parse(matches.first.group(0)!) : 0;
-    }
-    regEx = RegExp(r':\s*(\d+)');
-    matches = regEx.allMatches(_selectedServiceType!.serviceTime);
-    int minute = 0;
-    if(matches.isNotEmpty) {
-      minute = matches.first.group(1) != null ? int.parse(matches.first.group(1)!) : 0;
-    }
-    regEx = RegExp(r'[ap]$');
-    matches = regEx.allMatches(_selectedServiceType!.serviceTime);
-    if(matches.isNotEmpty) {
-      if(matches.first.group(0) != null && matches.first.group(0)! == "p") {
-        hour += 12;
-      }
-    }
+    // The time is saved with the date to allow sorting the services by time when loading
+    final startTime = _selectedServiceType!.startTime;
 
     final serviceInstance = ServiceInstance(
       guid: widget.serviceInstance?.guid ?? const Uuid().v4(),
       serviceTypeGuid: _selectedServiceType!.guid,
-      date: DateTime(_selectedYear!, _selectedMonth!, _selectedDay!, hour, minute),
+      date: DateTime(_selectedYear!, _selectedMonth!, _selectedDay!, startTime.hour, startTime.minute),
       assignments: assignments,
+      extraPositionGuids: _extraPositionGuids.toList(),
     );
 
     print("Service Instance: ${serviceInstance.date} -- ${serviceInstance.guid}");
@@ -154,6 +138,8 @@ class _ScheduleServiceScreenState extends ConsumerState<ScheduleServiceScreen> {
           _selectedMonth = null;
           _selectedDay = null;
           _assignedMembers.clear();
+          // When editing, the same service is still open, so it keeps its extra positions
+          if (widget.serviceInstance == null) _extraPositionGuids.clear();
         });
       }
     } catch (e) {
@@ -173,7 +159,11 @@ class _ScheduleServiceScreenState extends ConsumerState<ScheduleServiceScreen> {
           title: Text("Assign to ${position.positionName}"),
           content: SizedBox(
             width: double.maxFinite,
-            child: const NextUpListScreen(isDialog: true),
+            child: NextUpListScreen(
+              isDialog: true,
+              initialPositionGuid: position.guid,
+              initialServiceTypeGuid: _selectedServiceType?.guid,
+            ),
           ),
           actions: [
             TextButton(
@@ -187,6 +177,44 @@ class _ScheduleServiceScreenState extends ConsumerState<ScheduleServiceScreen> {
       if (selectedMember != null) {
         setState(() {
           _assignedMembers[position.guid] = selectedMember;
+        });
+      }
+    });
+  }
+
+  void _showAddPositionDialog(List<Position> availablePositions) {
+    showDialog<Position>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text("Add Position"),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: availablePositions.length,
+              itemBuilder: (context, index) {
+                final position = availablePositions[index];
+                return ListTile(
+                  title: Text(position.positionName),
+                  subtitle: Text("Team: ${position.team}"),
+                  onTap: () => Navigator.pop(context, position),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text("Cancel"),
+            ),
+          ],
+        );
+      },
+    ).then((selectedPosition) {
+      if (selectedPosition != null && mounted) {
+        setState(() {
+          _extraPositionGuids.add(selectedPosition.guid);
         });
       }
     });
@@ -254,6 +282,7 @@ class _ScheduleServiceScreenState extends ConsumerState<ScheduleServiceScreen> {
                     setState(() {
                       _selectedServiceType = newValue;
                       _assignedMembers.clear();
+                      _extraPositionGuids.clear();
                       if (newValue != null) {
                         final nextDate = _getNextAvailableDate(newValue.dayOfTheWeek);
                         _selectedYear = nextDate.year;
@@ -377,11 +406,22 @@ class _ScheduleServiceScreenState extends ConsumerState<ScheduleServiceScreen> {
                 const SizedBox(height: 10),
                 positionsAsync.when(
                   data: (positions) {
-                    final filteredPositions = positions
-                        .where((p) => _selectedServiceType!.positionGuids.contains(p.guid))
+                    final typePositionGuids = _selectedServiceType!.positionGuids;
+                    bool isExtra(Position p) =>
+                        _extraPositionGuids.contains(p.guid) && !typePositionGuids.contains(p.guid);
+
+                    final filteredPositions = [
+                      ...positions.where((p) => typePositionGuids.contains(p.guid)),
+                      ...positions.where(isExtra),
+                    ]
                         // Keep an inactive position when someone is already assigned to it
                         .where((p) => p.active || _assignedMembers.containsKey(p.guid))
                         .toList();
+
+                    final availablePositions = positions
+                        .where((p) => p.active && !typePositionGuids.contains(p.guid) && !isExtra(p))
+                        .toList()
+                      ..sort((a, b) => a.positionName.compareTo(b.positionName));
 
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -428,14 +468,38 @@ class _ScheduleServiceScreenState extends ConsumerState<ScheduleServiceScreen> {
                                       subtitle: Text(assignedMember != null
                                           ? "Assigned: ${assignedMember.firstName} ${assignedMember.lastName}"
                                           : "Team: ${pos.team}"),
-                                      trailing: assignedMember != null
-                                          ? const Icon(Icons.check_circle, color: Colors.green)
-                                          : const Icon(Icons.person_add_outlined),
+                                      trailing: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          assignedMember != null
+                                              ? const Icon(Icons.check_circle, color: Colors.green)
+                                              : const Icon(Icons.person_add_outlined),
+                                          if (isExtra(pos))
+                                            IconButton(
+                                              icon: const Icon(Icons.close),
+                                              tooltip: "Remove from this service",
+                                              onPressed: () {
+                                                setState(() {
+                                                  _extraPositionGuids.remove(pos.guid);
+                                                  _assignedMembers.remove(pos.guid);
+                                                });
+                                              },
+                                            ),
+                                        ],
+                                      ),
                                       onTap: () => _showMemberSelectionDialog(pos),
                                     ),
                                   );
                                 },
                               ),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          onPressed: availablePositions.isEmpty
+                              ? null
+                              : () => _showAddPositionDialog(availablePositions),
+                          icon: const Icon(Icons.add),
+                          label: const Text("Add Position"),
+                        ),
                       ],
                     );
                   },

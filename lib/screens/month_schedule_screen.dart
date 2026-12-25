@@ -48,6 +48,7 @@ class MonthScheduleScreen extends ConsumerWidget {
                   if (type != null) {
                     usedPositionGuids.addAll(type.positionGuids);
                   }
+                  usedPositionGuids.addAll(service.extraPositionGuids);
                 }
                 
                 // Hide inactive positions, unless someone is already assigned to one
