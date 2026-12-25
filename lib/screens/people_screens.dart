@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lbc_harbor_connect/models/next_up_list.dart';
 import 'package:lbc_harbor_connect/screens/scheduled_services_list_screen.dart';
@@ -207,7 +208,9 @@ class _NextUpListScreenState extends ConsumerState<NextUpListScreen> {
                       final item = filteredItems[index];
                       return ListTile(
                         title: Text('${item.member.firstName} ${item.member.lastName}'),
-                        subtitle: Text(item.lastServedDate?.toString() ?? "Never Served"),
+                        subtitle: Text(item.lastServedDate == null
+                            ? "Never assigned"
+                            : "Last assigned: ${DateFormat("EEE, MMM d, y 'at' h:mm a").format(item.lastServedDate!)}"),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () {
                           if (widget.isDialog) {
