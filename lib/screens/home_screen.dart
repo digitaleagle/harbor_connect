@@ -2,57 +2,82 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/app_router.dart';
+import '../widgets/menu_list.dart';
 
-class MyHomePage extends ConsumerStatefulWidget {
+class MyHomePage extends ConsumerWidget {
   const MyHomePage({super.key});
 
   @override
-  ConsumerState<MyHomePage> createState() => _MyHomePageState();
-}
-
-class _MyHomePageState extends ConsumerState<MyHomePage> {
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        title: Text("Harbor Connect"),
+        title: const Text("Harbor Connect"),
       ),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            ElevatedButton(onPressed: () {
-              context.push('/schedule');
-            }, child: Text("Schedule Service")),
-            ElevatedButton(onPressed: () {
-              context.push('/scheduled-list');
-            }, child: Text("Services List")),
-            ElevatedButton(onPressed: () {
-              context.push('/month-schedule');
-            }, child: Text("Month's Schedule")),
-            ElevatedButton(onPressed: () {
-              context.push('/people/next-up');
-            }, child: Text("Next Up List")),
-            ElevatedButton(onPressed: () {
-              context.push(
-                '/people/search',
-                //extra: UserDetail(id: '123', name: 'Alex', age: 28),
-              );
-            }, child: Text("People Search")),
-            ElevatedButton(onPressed: () {
-              context.push('/profile');
-            }, child: Text("My Profile")),
-            ElevatedButton(onPressed: () {
-              context.push(
-                '/settings',
-              );
-            }, child: Text("Settings")),
-            ElevatedButton(onPressed: () {
-              ref.read(authProvider.notifier).logout();
-            }, child: Text("Logout")),
-          ],
-        ),
+      body: MenuList(
+        sections: [
+          MenuSection(
+            title: 'Services',
+            items: [
+              MenuItem(
+                icon: Icons.edit_calendar_outlined,
+                title: 'Schedule Service',
+                subtitle: 'Plan a service and assign people',
+                onTap: () => context.push('/schedule'),
+              ),
+              MenuItem(
+                icon: Icons.event_note_outlined,
+                title: 'Services List',
+                subtitle: 'See the services already scheduled',
+                onTap: () => context.push('/scheduled-list'),
+              ),
+              MenuItem(
+                icon: Icons.calendar_month_outlined,
+                title: "Month's Schedule",
+                subtitle: 'View a whole month at once',
+                onTap: () => context.push('/month-schedule'),
+              ),
+            ],
+          ),
+          MenuSection(
+            title: 'People',
+            items: [
+              MenuItem(
+                icon: Icons.low_priority,
+                title: 'Next Up List',
+                subtitle: 'Find who is due to serve next',
+                onTap: () => context.push('/people/next-up'),
+              ),
+              MenuItem(
+                icon: Icons.person_search_outlined,
+                title: 'People Search',
+                subtitle: 'Look up and edit members',
+                onTap: () => context.push('/people/search'),
+              ),
+            ],
+          ),
+          MenuSection(
+            title: 'Account',
+            items: [
+              MenuItem(
+                icon: Icons.account_circle_outlined,
+                title: 'My Profile',
+                onTap: () => context.push('/profile'),
+              ),
+              MenuItem(
+                icon: Icons.settings_outlined,
+                title: 'Settings',
+                onTap: () => context.push('/settings'),
+              ),
+              MenuItem(
+                icon: Icons.logout,
+                title: 'Logout',
+                isAction: true,
+                onTap: () => ref.read(authProvider.notifier).logout(),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

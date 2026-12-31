@@ -5,6 +5,8 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
 import 'package:lbc_harbor_connect/models/user_profile.dart';
 import 'package:lbc_harbor_connect/models/services_setup.dart';
+import 'package:lbc_harbor_connect/screens/export_screen.dart';
+import 'package:lbc_harbor_connect/screens/import_screen.dart';
 import 'package:lbc_harbor_connect/screens/settings_screens.dart';
 import 'package:lbc_harbor_connect/services/database_service.dart';
 import 'package:riverpod/riverpod.dart';
@@ -306,6 +308,14 @@ final routerProvider = Provider<GoRouter>((ref) {
                 },
               ),
             ],
+          ),
+          GoRoute(
+            path: 'export',
+            builder: (context, state) => const ExportScreen(),
+          ),
+          GoRoute(
+            path: 'import',
+            builder: (context, state) => const ImportScreen(),
           ),
         ],
       ),
