@@ -29,6 +29,16 @@ class DatabaseService {
     return UserProfile.fromJson(doc.data()!);
   }
 
+  // Stream all user profiles
+  Stream<List<UserProfile>> getUsers() {
+    return _db.collection('users').snapshots().map((snapshot) {
+      return snapshot.docs
+          // The document ID is the real UID, whatever the uid field says
+          .map((doc) => UserProfile.fromJson({...doc.data(), 'uid': doc.id}))
+          .toList();
+    });
+  }
+
   // Save or overwrite a service type inside the 'church-services' collection
   Future<void> saveServiceType(ServiceType service) async {
     try {
@@ -129,6 +139,27 @@ class DatabaseService {
           .map((doc) => Member.fromJson(doc.data()))
           .toList();
     });
+  }
+
+  // Stream whether any member is linked to this login
+  Stream<bool> isLinkedToMember(String uid) async* {
+    final query = _db.collection('members').where('userUid', isEqualTo: uid).limit(1);
+    while (true) {
+      try {
+        await for (final snapshot in query.snapshots(includeMetadataChanges: true)) {
+          // An empty cache only means that the server hasn't answered yet
+          if (snapshot.docs.isEmpty && snapshot.metadata.isFromCache) continue;
+          yield snapshot.docs.isNotEmpty;
+        }
+        return;
+      } on FirebaseException catch (e) {
+        if (e.code != 'permission-denied') rethrow;
+      }
+      // The rules may keep new users from reading members at all. That ends the stream, so keep
+      //    asking until someone links them.
+      yield false;
+      await Future.delayed(const Duration(seconds: 15));
+    }
   }
 
   // Save or overwrite a role inside the 'roles' collection

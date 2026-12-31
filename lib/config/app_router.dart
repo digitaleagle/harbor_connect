@@ -7,6 +7,7 @@ import 'package:lbc_harbor_connect/models/user_profile.dart';
 import 'package:lbc_harbor_connect/models/services_setup.dart';
 import 'package:lbc_harbor_connect/screens/export_screen.dart';
 import 'package:lbc_harbor_connect/screens/import_screen.dart';
+import 'package:lbc_harbor_connect/screens/link_user_screens.dart';
 import 'package:lbc_harbor_connect/screens/settings_screens.dart';
 import 'package:lbc_harbor_connect/services/database_service.dart';
 import 'package:riverpod/riverpod.dart';
@@ -250,6 +251,27 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/people/next-up',
         builder: (context, state) => const NextUpListScreen(),
+      ),
+      GoRoute(
+        path: '/link-users',
+        builder: (context, state) => const LinkUsersScreen(),
+        routes: [
+          // Reloading the page in a browser loses the user, so go back to the list to choose again
+          GoRoute(
+            path: 'member',
+            builder: (context, state) {
+              final user = state.extra;
+              return user is UserProfile ? LinkMemberScreen(user: user) : const LinkUsersScreen();
+            },
+          ),
+          GoRoute(
+            path: 'new-member',
+            builder: (context, state) {
+              final user = state.extra;
+              return user is UserProfile ? MemberDetailsScreen(newUser: user) : const LinkUsersScreen();
+            },
+          ),
+        ],
       ),
       GoRoute(
         path: '/settings',

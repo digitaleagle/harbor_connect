@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'config/app_router.dart';
+import 'screens/pending_screen.dart';
 
 // Import both generated option files
 import 'firebase_options.dart';
@@ -75,6 +76,7 @@ class MyApp extends ConsumerWidget {
     return MaterialApp.router(
       title: 'Harbor Connect',
       routerConfig: goRouter,
+      builder: (context, child) => MemberGate(child: child!),
     );
   }
 }

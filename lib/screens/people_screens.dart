@@ -8,9 +8,11 @@ import 'package:uuid/uuid.dart';
 import '../models/user_profile.dart';
 import '../models/services_setup.dart';
 import '../services/database_service.dart';
+import 'link_user_screens.dart';
 import 'settings_screens.dart';
 
-final membersProvider = StreamProvider<List<Member>>((ref) {
+// autoDispose for the same reason as usersProvider
+final membersProvider = StreamProvider.autoDispose<List<Member>>((ref) {
   return ref.watch(databaseServiceProvider).getMembers();
 });
 
@@ -359,7 +361,8 @@ class _ImportPeopleScreenState extends State<ImportPeopleScreen> {
 
 class MemberDetailsScreen extends ConsumerStatefulWidget {
   final Member? member;
-  const MemberDetailsScreen({this.member, super.key});
+  final UserProfile? newUser; // The login to create a new member for. Closes the screen once saved.
+  const MemberDetailsScreen({this.member, this.newUser, super.key});
 
   @override
   ConsumerState<MemberDetailsScreen> createState() => _MemberDetailsScreenState();
@@ -380,10 +383,11 @@ class _MemberDetailsScreenState extends ConsumerState<MemberDetailsScreen> {
   @override
   void initState() {
     super.initState();
-    _firstNameController = TextEditingController(text: widget.member?.firstName ?? '');
-    _lastNameController = TextEditingController(text: widget.member?.lastName ?? '');
+    final (newFirstName, newLastName) = widget.newUser?.nameParts ?? ('', '');
+    _firstNameController = TextEditingController(text: widget.member?.firstName ?? newFirstName);
+    _lastNameController = TextEditingController(text: widget.member?.lastName ?? newLastName);
     _familyGuidController = TextEditingController(text: widget.member?.familyGuid ?? '');
-    _userUidController = TextEditingController(text: widget.member?.userUid ?? '');
+    _userUidController = TextEditingController(text: widget.member?.userUid ?? widget.newUser?.uid ?? '');
     _cellPhoneController = TextEditingController(text: widget.member?.cellPhone ?? '');
     _selectedRoleGuids = List.from(widget.member?.roleGuids ?? []);
     _selectedPositionGuids = List.from(widget.member?.positionGuids ?? []);
@@ -417,6 +421,17 @@ class _MemberDetailsScreenState extends ConsumerState<MemberDetailsScreen> {
     super.dispose();
   }
 
+  Future<void> _chooseUser() async {
+    final user = await showDialog<UserProfile>(
+      context: context,
+      builder: (context) => UserPickerDialog(
+        memberGuid: widget.member?.guid,
+        selectedUid: _userUidController.text.trim(),
+      ),
+    );
+    if (user != null && mounted) _userUidController.text = user.uid;
+  }
+
   Future<void> _saveMember() async {
     if (_formKey.currentState!.validate()) {
       final member = Member(
@@ -438,7 +453,9 @@ class _MemberDetailsScreenState extends ConsumerState<MemberDetailsScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Member saved successfully')),
           );
-          if (widget.member == null) {
+          if (widget.newUser != null) {
+            context.pop(true);
+          } else if (widget.member == null) {
             _firstNameController.clear();
             _lastNameController.clear();
             _familyGuidController.clear();
@@ -494,7 +511,14 @@ class _MemberDetailsScreenState extends ConsumerState<MemberDetailsScreen> {
               const SizedBox(height: 16),
               TextFormField(
                 controller: _userUidController,
-                decoration: const InputDecoration(labelText: 'User UID (Optional)'),
+                decoration: InputDecoration(
+                  labelText: 'User UID (Optional)',
+                  suffixIcon: IconButton(
+                    icon: const Icon(Icons.person_search),
+                    tooltip: 'Choose a user',
+                    onPressed: _chooseUser,
+                  ),
+                ),
               ),
               const SizedBox(height: 16),
               TextFormField(
