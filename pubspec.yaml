@@ -48,6 +48,7 @@ dependencies:
   #    Future versions of Flutter will fail to build if your app uses plugins that apply KGP.
   # Can remove once this upgrades automatically
   google_sign_in_android: ^7.2.20
+  file_picker: ^13.6.3
 
 dev_dependencies:
   flutter_test:

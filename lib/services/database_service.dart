@@ -203,4 +203,51 @@ class DatabaseService {
     });
   }
 
+  // Every collection the app stores data in. Add new collections here so they get exported and imported.
+  static const exportCollections = [
+    'users',
+    'church-services-type',
+    'positions',
+    'roles',
+    'teams',
+    'members',
+    'memberSecurity',
+    'services',
+  ];
+
+  // Fetch every document in a collection exactly as stored, keyed by document ID.
+  //    Always reads from the server: when offline, the default would quietly return only
+  //    whatever happens to be cached, and the export would be incomplete.
+  Future<Map<String, Map<String, dynamic>>> getRawCollection(String name) async {
+    final snapshot = await _db.collection(name).get(const GetOptions(source: Source.server));
+    return {for (final doc in snapshot.docs) doc.id: doc.data()};
+  }
+
+  // Imports are only ever allowed into this project
+  static const importProjectId = 'harbor-connect-dev';
+
+  // The project the app is really connected to, which decides where writes end up
+  String get projectId => _db.app.options.projectId;
+
+  bool get canImport => projectId == importProjectId;
+
+  DocumentReference<Map<String, dynamic>> documentAt(String path) => _db.doc(path);
+
+  // Write raw documents, keyed by document ID, replacing any that already have the same ID.
+  //    Documents that aren't in [docs] are left alone.
+  Future<void> writeRawDocuments(String collection, Map<String, Map<String, dynamic>> docs) async {
+    if (!canImport) {
+      throw StateError('Importing is only allowed into $importProjectId, not $projectId');
+    }
+    final batch = _db.batch();
+    docs.forEach((id, data) => batch.set(_db.collection(collection).doc(id), data));
+    // Without a connection, commit() would wait forever
+    await batch.commit().timeout(
+      const Duration(seconds: 60),
+      onTimeout: () => throw Exception(
+        'No answer from Firebase after 60 seconds. These records may still be saved once the connection returns.',
+      ),
+    );
+  }
+
 }

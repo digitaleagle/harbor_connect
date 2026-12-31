@@ -4,40 +4,68 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lbc_harbor_connect/services/database_service.dart';
 import 'package:uuid/uuid.dart';
 import '../models/services_setup.dart';
+import '../widgets/menu_list.dart';
 
-class SettingsHomePage extends ConsumerStatefulWidget {
+class SettingsHomePage extends ConsumerWidget {
   const SettingsHomePage({super.key});
 
   @override
-  ConsumerState<SettingsHomePage> createState() => _SettingsHomePageState();
-}
-
-class _SettingsHomePageState extends ConsumerState<SettingsHomePage> {
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        title: Text("Harbor Connect"),
+        title: const Text("Settings"),
       ),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            ElevatedButton(onPressed: () {
-              context.push('/settings/services');
-            }, child: Text("Services Setup")),
-            ElevatedButton(onPressed: () {
-              context.push('/settings/positions');
-            }, child: Text("Positions Setup")),
-            ElevatedButton(onPressed: () {
-              context.push('/settings/roles');
-            }, child: Text("Roles Setup")),
-            ElevatedButton(onPressed: () {
-              context.push('/settings/teams');
-            }, child: Text("Teams Setup")),
-          ],
-        ),
+      body: MenuList(
+        sections: [
+          MenuSection(
+            title: 'Setup',
+            items: [
+              MenuItem(
+                icon: Icons.church_outlined,
+                title: 'Services Setup',
+                subtitle: 'Service types, days and times',
+                onTap: () => context.push('/settings/services'),
+              ),
+              MenuItem(
+                icon: Icons.assignment_ind_outlined,
+                title: 'Positions Setup',
+                subtitle: 'Positions people can fill',
+                onTap: () => context.push('/settings/positions'),
+              ),
+              MenuItem(
+                icon: Icons.admin_panel_settings_outlined,
+                title: 'Roles Setup',
+                subtitle: 'What each role is allowed to do',
+                onTap: () => context.push('/settings/roles'),
+              ),
+              MenuItem(
+                icon: Icons.groups_outlined,
+                title: 'Teams Setup',
+                subtitle: 'Teams that positions belong to',
+                onTap: () => context.push('/settings/teams'),
+              ),
+            ],
+          ),
+          MenuSection(
+            title: 'Data',
+            items: [
+              MenuItem(
+                icon: Icons.file_download_outlined,
+                title: 'Export Data',
+                subtitle: 'Copy or download as JSON',
+                onTap: () => context.push('/settings/export'),
+              ),
+              if (ref.watch(databaseServiceProvider).canImport)
+                MenuItem(
+                  icon: Icons.file_upload_outlined,
+                  title: 'Import Data',
+                  subtitle: 'Load an export into the dev project',
+                  onTap: () => context.push('/settings/import'),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
