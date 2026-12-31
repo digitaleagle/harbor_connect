@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/app_router.dart';
 import '../widgets/menu_list.dart';
+import 'link_user_screens.dart';
 
 class MyHomePage extends ConsumerWidget {
   const MyHomePage({super.key});
@@ -15,6 +16,7 @@ class MyHomePage extends ConsumerWidget {
         title: const Text("Harbor Connect"),
       ),
       body: MenuList(
+        header: const UnlinkedUsersBanner(),
         sections: [
           MenuSection(
             title: 'Services',

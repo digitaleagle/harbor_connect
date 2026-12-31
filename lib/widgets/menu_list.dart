@@ -26,8 +26,9 @@ class MenuSection {
 /// A scrolling menu of titled sections, each one a card of tappable rows.
 class MenuList extends StatelessWidget {
   final List<MenuSection> sections;
+  final Widget? header; // Shown above the first section
 
-  const MenuList({required this.sections, super.key});
+  const MenuList({required this.sections, this.header, super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +42,7 @@ class MenuList extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                ?header,
                 for (final section in sections) ..._buildSection(context, section),
               ],
             ),

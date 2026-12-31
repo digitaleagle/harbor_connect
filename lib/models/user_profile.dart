@@ -27,6 +27,16 @@ class UserProfile {
     );
   }
 
+  /// A first and last name guessed from the display name. Blank for the 'New User' placeholder
+  /// that email sign-ups get.
+  (String, String) get nameParts {
+    final name = displayName.trim();
+    if (name == 'New User') return ('', '');
+    final split = name.lastIndexOf(' ');
+    if (split < 0) return (name, '');
+    return (name.substring(0, split).trim(), name.substring(split + 1));
+  }
+
   // Convert our model class into a Map that Firestore can understand
   Map<String, dynamic> toJson() {
     return {
@@ -87,6 +97,9 @@ class Member {
       active: json['active'] as bool? ?? true,
     );
   }
+
+  /// The same member, linked to a different login
+  Member withUserUid(String uid) => Member.fromJson({...toJson(), 'userUid': uid});
 
   Map<String, dynamic> toJson() {
     return {
